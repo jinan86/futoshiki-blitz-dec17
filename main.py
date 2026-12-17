@@ -19,13 +19,12 @@ import sys
 # values (ties broken toward the cell in the most inequalities), trying
 # its values smallest first, copying the small domain list per guess.
 
-_PEERS = {}
-_UNITS = {}
+_TABLES = {}
 
 
 def _tables(n):
-    peers = _PEERS.get(n)
-    if peers is None:
+    tables = _TABLES.get(n)
+    if tables is None:
         peers = []
         for r in range(n):
             for c in range(n):
@@ -37,15 +36,17 @@ def _tables(n):
             units.append(tuple(r * n + c for c in range(n)))
         for c in range(n):
             units.append(tuple(r * n + c for r in range(n)))
-        _PEERS[n] = peers
-        _UNITS[n] = units
-    return peers, _UNITS[n]
+        row_of = [i // n for i in range(n * n)]
+        col_unit = [n + i % n for i in range(n * n)]
+        tables = (peers, units, row_of, col_unit)
+        _TABLES[n] = tables
+    return tables
 
 
 def _solve(n, givens, inequalities):
     m = n * n
     full = (1 << n) - 1
-    peers, units = _tables(n)
+    peers, units, row_of, col_unit = _tables(n)
 
     smaller = [[] for _ in range(m)]   # smaller[i]: cells that must exceed i
     bigger = [[] for _ in range(m)]    # bigger[i]: cells that must be below i
@@ -92,9 +93,6 @@ def _solve(n, givens, inequalities):
             lo = chain_down(i)          # values <= lo are impossible
             hi = n - chain_up(i)        # values > hi are impossible
             dom[i] = full & ~((1 << lo) - 1) & ((1 << hi) - 1)
-
-    row_of = [i // n for i in range(m)]
-    col_unit = [n + i % n for i in range(m)]
 
     def propagate(dom, queue):
         dirty = bytearray(2 * n)
@@ -204,17 +202,16 @@ def _solve(n, givens, inequalities):
         best_count = n + 1
         best_degree = -1
         for i in range(m):
-            d = dom[i]
-            count = d.bit_count()
-            if 1 < count < best_count or (
-                count == best_count and degree[i] > best_degree
+            count = dom[i].bit_count()
+            if count > 1 and (
+                count < best_count
+                or (count == best_count and degree[i] > best_degree)
             ):
-                if count > 1:
-                    best = i
-                    best_count = count
-                    best_degree = degree[i]
-                    if count == 2 and degree[i] >= 4:
-                        break
+                best = i
+                best_count = count
+                best_degree = degree[i]
+                if count == 2 and degree[i] >= 4:
+                    break
         if best < 0:
             return dom
         d = dom[best]
